@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+    <body>
+        <p id="h">Iteration: 0</p>
+        <p id="s">average score: mutation rate: </p>
+        <button id="start">start</button>
+        <label for="isEv" style="font-size: small;">Do you want gene crossover?</label>
+        <input type="checkbox" id="isEv" checked="true">
+        <canvas id="myChart" style="width:800px;height:300px"></canvas>
+    </body>
+</html>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.4.0/lib/p5.js"></script>
+<script
+src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.js">
+</script>
+<script>
+let ev_check = document.getElementById("isEv")
+ev_check.addEventListener("change",(ev)=>{
+    hasEvo=ev_check.checked;
+})
+document.getElementById("start").addEventListener("click",(ev)=>{
+    start=!start;
+    if(start){
+        document.getElementById("start").innerHTML = "pause";
+    }else{
+        document.getElementById("start").innerHTML = "start";
+    }
+});
+let s = document.getElementById("s");
+let target = {"x":300,"y":200,"w":50,"h":50};
+let start = false;
+let itr = 0;
+let hasEvo = true;
+let ep = 0;
+let aver_score=[];
+let mutation_rate=0;
+let best = 0;
+let lifeTime = 100;//amount of frames that a block lives
+class population{
+    constructor(x,y){
+        this.cells = [];
+        this.childCells = [];
+        this.originX = x;
+        this.originY = y;
+        this.num = 0;
+    }
+    create(num){
+        this.num=num;
+        if(ep>0&&hasEvo){
+            this.parents= this.cells;
+            this.children = [];
+            for(var i=0;i<num-1;i++){
+                this.children.push(new cell(this.originX,this.originY));
+                let g = new gene(this.parents[i],this.parents[i+1])
+                g.createGene();
+                this.children[i].path = g.gene;
+            }
+            this.children[num-1]=new cell(this.originX,this.originY);
+            let g = new gene(this.parents[num-1],this.parents[num-2])
+            g.createGene();
+            this.children[num-1].path = g.gene;
+            this.cells=this.children;
+        }else{
+            this.cells=[];
+            for(var i=0;i<num;i++){
+                this.cells.push(new cell(this.originX,this.originY));
+                this.cells[i].generatePath();
+            }
+        }
+        
+    }
+    assessAll(){
+        let average = 0;
+        best = 0;
+        for(var i=0;i<this.num;i++){
+            this.cells[i].score= 100/dist(this.cells[i].x,this.cells[i].y,target.x,target.x,);
+            //console.log(this.cells[i].score);
+            average+=this.cells[i].score;
+            if(this.cells[i].score>best){
+                best = this.cells[i].score;
+            }
+        }
+        aver_score.push(average/this.num);
+        update_graph()
+        s.innerHTML="average score: "+average/this.num+" mutation rate: "+mutation_rate/lifeTime*100;
+        mutation_rate=0;
+        
+    }
+    deleteAll(){
+        this.cells=[];
+    }
+    updateAll(){
+        for(var i=0;i<this.num;i++){
+            this.cells[i].update()
+            this.cells[i].show();
+        }
+    }
+}
+class cell{
+    constructor(x,y){
+        this.x=x;
+        this.y=y;
+        this.speed=10;
+        this.path=[];
+        this.gene=undefined;
+        this.score=0;
+    }
+    generatePath(){
+        for(var i=0;i<lifeTime;i++){
+            this.path.push(floor(random(1,5)));
+        }
+    }
+    show(){
+        fill("black")
+        rect(this.x,this.y,10,10);
+    }
+    update(){
+        this.setDir(this.path[itr]);
+    }
+    setDir(d){
+        if(d==1){this.x+=this.speed;}
+        if(d==2){this.x-=this.speed;}
+        if(d==3){this.y+=this.speed;}
+        if(d==4){this.y-=this.speed;}
+        this.path.push(d);
+    }
+}
+class gene{
+    constructor(a,b){
+        this.a=a;
+        this.b=b;
+        this.gene=undefined;
+    }
+    createGene(){//if parent A gets more score than parent B, the child gets more path from parent A
+        //console.log(this.a.score*100+"% "+this.b.score*100+"% ")
+        let total = lifeTime/floor(this.a.score*100+this.b.score*100);
+        let amount_a = floor(this.a.score*100*total);
+        let amount_b = floor(this.b.score*100*total);
+        let a = this.a.path.slice(0,amount_a);
+        let b = this.b.path.slice(lifeTime-amount_b,lifeTime);
+        this.gene = a.concat(b);
+        if(this.gene.length<lifeTime){
+            for(var i=0;i<lifeTime-this.gene.length;i++){
+                this.gene.push(floor(random(1,5)));
+            }
+        }
+        this.mutate();
+        //console.log(all);
+    }
+    mutate(p){
+        let rand = round(random()%0.2,2);
+        if(rand<=0.05){
+            this.gene[floor(random(0,lifeTime))]=random(0,5)
+            mutation_rate++;
+        }
+        
+    }
+}
+let c = new cell(300,300);
+let p = new population(300,500);
+let h = document.getElementById("h");
+function setup() {
+    createCanvas(600, 600);
+    frameRate(30);
+    p.create(10);
+}
+function draw() {
+    background(220);
+    strokeWeight(0)
+    if(start){
+        //c.setDir(floor(random(1,5)));
+        //c.show();
+        p.updateAll()
+        h.innerHTML="Iteration: "+itr+" Generation: "+ep;
+        itr++;
+        if(itr>lifeTime){
+            p.assessAll();
+            //p.deleteAll();
+            p.create(10);
+            ep++;
+            itr=0;
+        }
+    }
+    fill("red")
+    ellipse(target.x,target.y,target.w,target.h)
+}
+</script>
+<script>
+const myChart = new Chart("myChart", {
+    type: 'line',
+    labels:[],
+    data:{
+        datasets:[{
+            label: "average score",
+            data: [],
+            fill: false,
+            tension: 0,
+            borderColor: "#00d431"
+        },
+        {
+            label: "mutation rate",
+            borderColor: "#d400d0",
+            fill: false,
+            tension: 0,
+            data: []
+        }]
+    },
+    options: {
+        responsive: false,
+    }
+});
+function update_graph() {
+    myChart.data.datasets[0].data = aver_score;
+    myChart.data.datasets[1].data.push(mutation_rate/lifeTime);
+    myChart.data.labels.push(ep.toString())
+    myChart.update();
+}
+</script>

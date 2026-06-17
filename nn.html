@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+    <body>
+
+    </body>
+</html>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/10.0.0/math.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.min.js"></script>
+<script>
+class matrix{
+    constructor(r,c,arr){
+        this.rows=r;
+        this.columns=c;
+        if(arr){
+            this.matrix=arr;
+            this.rows=arr.length;
+            this.columns=arr[0].length;
+        }else{
+            this.matrix=[];
+            for(var i=0;i<r;i++){
+                this.matrix.push(new Array(c).fill(0));
+            }
+        }
+    }
+    applyFunction(func){
+        for(var i=0;i<this.matrix.length;i++){
+            for(var j=0;j<this.matrix[0].length;j++){
+                this.matrix[i][j] = func(this.matrix[i][j]);
+            }
+        }
+    }
+}
+class Visual{
+    constructor(){
+        this.offX = 50;
+        this.offY = 50;
+        this.gapBTWlayer = 300;
+        this.gapBTWnode = 200;
+        this.rectW = 70;
+        textAlign(CENTER);
+        rectMode(CENTER);
+        textSize(28)
+        strokeWeight(2);
+    }
+    positionOfNode(layer,i){
+        return [this.offX+(this.gapBTWlayer*layer),
+                this.offY+(this.gapBTWnode*i)]
+    }
+    drawNode(layer,i){
+        let val;
+        let [x,y] = this.positionOfNode(layer,i)
+        stroke(0)
+        strokeWeight(1)
+        switch (layer){
+            case 0:
+                if(nn.inputs.length==0){val="";break}
+                val = nn.inputs.matrix[i][0]
+                val = Math.round(val*100)/100//to 2 decimal
+                break;
+            case 1:
+                if(nn.inputs.length==0){val="";break}
+                val = nn.hidden.matrix[i][0];
+                val = Math.round(val*100)/100
+                break;
+            case 2:
+                if(nn.inputs.length==0){val="";break}
+                val = nn.outputs.matrix[i][0];
+                val = Math.round(val*100)/100
+                break;
+            default:
+                console.error("layer not found")
+        }
+        rect(x,y,this.rectW,this.rectW)
+        text(val,x,y)
+    }
+    drawWeight(layer1,i1,layer2,i2){
+        let [x1,y1] = this.positionOfNode(layer1,i1)
+        let [x2,y2] = this.positionOfNode(layer2,i2)
+        let val;
+        /*let textPos = 0.7
+        let tx = lerp(x1,x2,textPos);
+        let ty = lerp(y1,y2,textPos);*/
+        switch (layer1){
+            case 0:
+                val = nn.weights_ih.matrix[i2][i1]
+                break;
+            case 1:
+                val = nn.weights_ho.matrix[i2][i1]
+                break;
+        }
+        strokeWeight(map(Math.abs(val),0,1,1,10))
+        if(val>=0){stroke("red")}else{stroke("blue")}
+        line(x1,y1,x2,y2)
+        //text(val,tx,ty)
+    }
+}
+class Weight{
+    constructor(from,to,value){
+        this.value=value;
+        this.from=from;
+        this.to=to;
+        this.x1=from.x;
+        this.y1=from.y;
+        this.x2=to.x;
+        this.y2=to.y;
+    }
+}
+class data{
+    constructor(input,output){
+        this.input = new matrix(0,0,input);
+        this.output = new matrix(0,0,output);
+    }
+}
+class NeuralNetwork{
+    constructor(numI,numH,numO){
+        this.inputs_layer = numI;
+        this.hidden_layer = numH;
+        this.outputs_layer = numO;
+        this.inputs = new matrix(numI,1);
+        this.hidden_z = new matrix(numH,1);//not activated hidden layer
+        this.hidden = new matrix(numH,1);
+        //this.outputs_z = new matrix(numO,1);
+        this.outputs = new matrix(numO,1);
+        this.weights_ih = new matrix(numH,numI);
+        this.gradient_ih = new matrix(numH,numI);
+        this.weights_ho = new matrix(numO,numH);
+        this.gradient_w_ho = new matrix(numO,numH);
+        this.gradient_h_za = new matrix(numH,1);
+        this.bias_h = new matrix(numH,1); 
+        this.bias_o = new matrix(numO,1); 
+        this.activation = sigmoid;
+        this.learning_rate = 0.1;
+        this.cs = [];
+        this.target = new matrix(numO,1);
+        randomize(this.weights_ih);
+        randomize(this.weights_ho);
+        randomize(this.bias_h);
+        randomize(this.bias_o);
+        /*weight format */
+    }
+    feedforward(input){
+        //check if input is matrix object
+        if(input.rows == undefined){
+            this.inputs = new matrix(input.length,input[0].length,input)
+        }else{
+            this.inputs = input;
+        }
+        this.hidden_z = new matrix(this.hidden_layer,this.inputs_layer,math.multiply(this.weights_ih.matrix,this.inputs.matrix));
+        this.hidden = new matrix(this.hidden_layer,this.inputs_layer,apply(this.hidden_z,this.activation))
+        this.outputs = new matrix(this.outputs_layer,this.hidden_layer,math.multiply(this.weights_ho.matrix,this.hidden.matrix));
+    }
+    train(input,target){
+        //let inp = new matrix(input.length,input[0].length,input)
+        //let tar = new matrix(target.length,target[0].length,target)
+        this.target = target
+        this.feedforward(input);
+        /*let guess = this.outputs.matrix;
+        cs=[];
+        for(var i=0;i<this.outputs_layer;i++){
+            cs.push(this.cost(tar.matrix[i][0],guess[i][0]));
+        }*/
+        this.backpropagation()
+    }
+    backpropagation(){
+        for(var i=0;i<this.outputs_layer;i++){
+            for(var j=0;j<this.hidden_layer;j++){
+                this.gradient_w_ho.matrix[i][j] = this.d_CtoW_ho(j,i);
+                this.weights_ho.matrix[i][j]-=this.gradient_w_ho.matrix[i][j]*this.learning_rate
+            }
+        }
+        for(var i=0;i<this.hidden_layer;i++){
+            for(var j=0;j<this.inputs_layer;j++){
+
+            }
+        }
+    }
+    cost(target,guess){
+        return 1/2*(target-guess)**2
+    }
+    d_CtoW_ho(hiddenLayerk,outputLayerj){
+        let y = this.outputs.matrix[outputLayerj];
+        let yt = this.target.matrix[outputLayerj];
+        let grdnt = 2*(y-yt)*this.hidden.matrix[hiddenLayerk][0];
+        return grdnt;
+    }
+    d_CtoW_ih(inputLayerj,hiddenLayerk,outputLayerl){
+        let da_z = sigmoidDerivative(this.hidden_z.matrix[hiddenLayerk][0])
+        let dC_a = this.d_Ctoa(hiddenLayerk,outputLayerl)
+        let dz_w = this.inputs.matrix[inputLayerj][0]
+        return dC_a*da_z*dz_w;
+    }
+    d_Ctoa(hiddenLayerk,outputLayerj){
+        let y = this.outputs.matrix[outputLayerk];
+        let yt = this.target.matrix[outputLayerj];
+        let grdnt = (y-yt)*this.weights_ho.matrix[outputLayerj][hiddenLayerk];
+        return grdnt;
+    }
+    weightDerivative(layer,k,j,y){
+        let a;
+        let dz;
+        let dw;
+    }
+}
+function sigmoidDerivative(x){
+    return Math.pow(e,x)/[(Math.pow(e,x)+1)**2]
+}
+function derivativeCtoZ(z,y){
+    let d = ((2*(e**z))*(e**z-1)*(y*((e**z+1)**2)-e**z))/(e**z+1)**2
+    return d;
+}
+function randomize(arr){
+    for(var i=0;i<arr.matrix.length;i++){
+        for(var j=0;j<arr.matrix[0].length;j++){
+            arr.matrix[i][j] = Math.random()*2-1
+        }
+    }
+}
+function copyMatrix(a){
+    let newarr = [];
+    for(var i=0;i<a.rows;i++){
+        newarr.push(a.matrix[i]);
+    }
+    return new matrix(a.r,a.c,newarr);
+}
+function apply(arr,func){
+    let newarr = [];
+    for(var i=0;i<arr.matrix.length;i++){
+        let t = []
+        for(var j=0;j<arr.matrix[0].length;j++){
+            t.push(func(arr.matrix[i][j]));
+        }
+        newarr.push(t)
+    }
+    return newarr
+}
+function prime(n){
+    if(math.isPrime(n)){ return 1;}
+    else{ return 0;}
+}
+//activation function
+function ReLU(t){
+    if(t<0){return 0;}
+    if(t>=0){return t;}
+}
+function tanh(t){
+    return Math.tanh(t)
+}
+function sigmoid(t) {
+    return 1/(1+Math.pow(e, -t));
+}
+function activate1(n){
+    if(n){return 1;}
+    else{return 0;}
+}
+const INPUT_LAYER = 0;
+const HIDDEN_LAYER = 1;
+const OUTPUT_LAYER = 2;
+const e = Math.E;
+let errors = [];
+let dataset=[[[0],[0]],[[0],[1]],[[1],[0]],[[1],[1]]]
+let target = [[[0]],[[1]],[[1]],[[0]]];
+let nn;
+let button;
+let looping = true;
+let c;
+let fr = 2;
+let stopButton;
+function setup(){
+    createCanvas(900, 600);
+    frameRate(fr)
+    nn = new NeuralNetwork(2,3,1)
+    c = new Visual();
+    
+    //for(var x=0;x<10;x++){
+    //nn.feedforward(new matrix(2,1,[[1]]))
+    console.log(nn)
+    nn.feedforward(new matrix(2,1,[[1],[1]]))
+    nn.backpropagation()
+    //nn.train([[0],[1]],[[1]])
+    console.log(nn)
+    button = createButton('Stop');
+    button.style("font-size","20px")
+    button.position(250, 350);
+    button.mousePressed(()=>{
+        if(fr==0){
+            fr=2;
+            button.html("Stop")
+        }else if(fr==2){
+            fr=0;
+            button.html("Continue")
+        }
+        frameRate(fr);
+    });
+}
+let nodeSize = 50;
+let gap_btw_node = 100;
+let vertical_gap_btw_node = 100;
+let nodeX = 50;
+function draw(){
+    background(220);
+    nn.train(new matrix(2,1,[[0],[0]]),new matrix(1,1,[[0]]))
+    nn.train(new matrix(2,1,[[0],[1]]),new matrix(1,1,[[1]]))
+    nn.train(new matrix(2,1,[[1],[0]]),new matrix(1,1,[[1]]))
+    nn.train(new matrix(2,1,[[1],[1]]),new matrix(1,1,[[0]]))
+    for(var i=0;i<nn.inputs_layer;i++){
+        for(var x=0;x<nn.hidden_layer;x++){
+            c.drawWeight(INPUT_LAYER,i,HIDDEN_LAYER,x)
+        }
+        c.drawNode(INPUT_LAYER,i)
+    }
+    for(var j=0;j<nn.hidden_layer;j++){
+        for(var x=0;x<nn.outputs_layer;x++){
+            c.drawWeight(HIDDEN_LAYER,j,OUTPUT_LAYER,x)
+        }
+        c.drawNode(HIDDEN_LAYER,j)
+    }
+    for(var k=0;k<nn.outputs_layer;k++){
+        c.drawNode(OUTPUT_LAYER,k)
+    }
+}
+</script> 
